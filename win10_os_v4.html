@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Windows 10 Web OS v4</title>
+    <style>
+        :root {
+            --accent: #0078d7;
+            --taskbar-bg: rgba(16, 16, 16, 0.94);
+            --win-bg: #ffffff;
+            --win-text: #000000;
+            --win-header: #f0f0f0;
+        }
+
+        body.dark-mode {
+            --win-bg: #1e1e1e;
+            --win-text: #ffffff;
+            --win-header: #2d2d2d;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+        body {
+            width: 100vw; height: 100vh; overflow: hidden;
+            background: url('https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1920&q=80') center/cover no-repeat;
+            display: flex; flex-direction: column; user-select: none;
+        }
+
+        /* Asztal */
+        #desktop {
+            flex: 1; padding: 15px; display: flex; flex-direction: column; flex-wrap: wrap;
+            align-content: flex-start; gap: 15px; position: relative;
+        }
+
+        .desktop-icon {
+            width: 84px; display: flex; flex-direction: column; align-items: center;
+            color: white; text-shadow: 0 1px 3px #000; font-size: 12px; text-align: center;
+            padding: 8px 4px; border-radius: 4px; cursor: pointer; position: relative;
+            transition: transform 0.15s, background 0.15s;
+        }
+        .desktop-icon:hover { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); }
+        .desktop-icon.holding { transform: scale(0.9); background: rgba(232, 17, 35, 0.45); border: 1px solid #ff4d4d; }
+        .desktop-icon span { font-size: 32px; margin-bottom: 5px; pointer-events: none; }
+        .desktop-icon div { pointer-events: none; word-break: break-word; }
+
+        /* Tálca (Taskbar) */
+        #taskbar {
+            height: 40px; background: var(--taskbar-bg); display: flex; align-items: center;
+            z-index: 1000; border-top: 1px solid #333;
+        }
+
+        #start-btn {
+            width: 48px; height: 40px; display: flex; justify-content: center; align-items: center;
+            color: white; font-size: 20px; cursor: pointer; transition: 0.2s;
+        }
+        #start-btn:hover { background: rgba(255,255,255,0.15); color: var(--accent); }
+
+        #taskbar-pinned, #taskbar-running {
+            display: flex; height: 100%; align-items: center; gap: 2px; padding: 0 5px;
+        }
+        #taskbar-pinned { border-right: 1px solid #444; min-width: 12px; }
+
+        .tb-item {
+            height: 36px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
+            color: white; font-size: 12px; cursor: pointer; border-radius: 2px;
+            transition: transform 0.15s, background 0.15s;
+        }
+        .tb-item:hover { background: rgba(255,255,255,0.15); }
+        .tb-item.holding { transform: scale(0.85); background: rgba(232, 17, 35, 0.6); }
+        .tb-item.active { background: rgba(255,255,255,0.25); border-bottom: 2px solid var(--accent); }
+
+        #clock {
+            margin-left: auto; color: white; font-size: 12px; padding: 0 15px; text-align: right;
+        }
+
+        /* Start Menü */
+        #start-menu {
+            position: absolute; bottom: 40px; left: 0; width: 320px; height: 480px;
+            background: rgba(25, 25, 25, 0.96); color: white; z-index: 999;
+            display: none; flex-direction: column; box-shadow: 2px -2px 15px rgba(0,0,0,0.5);
+            border-top: 1px solid #444; border-right: 1px solid #444;
+        }
+        .start-header { padding: 12px 15px; font-size: 12px; color: #bbb; border-bottom: 1px solid #333; line-height: 1.4; }
+        #app-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .start-app-item {
+            display: flex; align-items: center; gap: 12px; padding: 8px 10px;
+            cursor: grab; border-radius: 3px; font-size: 14px;
+        }
+        .start-app-item:hover { background: rgba(255,255,255,0.15); }
+        .start-app-item span { font-size: 22px; }
+
+        /* Ablakok */
+        .window {
+            position: absolute; top: 45px; left: 95px; width: 700px; height: 470px;
+            background: var(--win-bg); color: var(--win-text);
+            border: 1px solid var(--accent); box-shadow: 0 8px 25px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; z-index: 10; resize: both; overflow: hidden;
+        }
+        .win-header {
+            height: 32px; background: var(--win-header); display: flex; align-items: center;
+            justify-content: space-between; padding-left: 10px; cursor: grab; border-bottom: 1px solid #ccc;
+        }
+        .win-title { font-size: 13px; display: flex; align-items: center; gap: 8px; font-weight: 500; }
+        .win-controls button {
+            width: 40px; height: 31px; border: none; background: transparent;
+            color: var(--win-text); cursor: pointer; font-size: 14px;
+        }
+        .win-controls button:hover { background: rgba(128,128,128,0.2); }
+        .win-controls button.close-btn:hover { background: #e81123; color: white; }
+        .win-body { flex: 1; overflow: auto; padding: 10px; display: flex; flex-direction: column; user-select: text; }
+
+        /* App specifikus stílusok */
+        .toolbar { display: flex; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid #ccc; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+        .btn { padding: 4px 10px; background: var(--accent); color: white; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; }
+        .btn:hover { opacity: 0.9; }
+        .btn-sec { background: #555; }
+        input[type="text"], select { padding: 4px 8px; border: 1px solid #ccc; border-radius: 2px; font-size: 13px; }
+        
+        /* Excel rács */
+        .excel-table { border-collapse: collapse; width: 100%; }
+        .excel-table th, .excel-table td { border: 1px solid #ccc; min-width: 75px; height: 24px; padding: 2px 5px; font-size: 13px; }
+        .excel-table th { background: #eee; color: #333; text-align: center; }
+        .excel-table td { outline: none; }
+
+        /* Word szerkesztő */
+        .word-editor { flex: 1; border: 1px solid #ccc; padding: 15px; outline: none; overflow-y: auto; background: white; color: black; }
+
+        /* File manager & Kuka */
+        .file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; }
+        .file-item { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font-size: 12px; position: relative; word-break: break-word; }
+        .file-item:hover { background: rgba(0, 120, 215, 0.1); border-color: var(--accent); }
+        .file-item .icon { font-size: 32px; margin-bottom: 4px; }
+        .del-badge { position: absolute; top: 2px; right: 2px; background: red; color: white; border: none; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; cursor: pointer; display: none; }
+        .file-item:hover .del-badge { display: block; }
+        .pc-dl-btn { margin-top: 4px; font-size: 10px; padding: 2px 6px; background: #28a745; color: white; border: none; border-radius: 2px; cursor: pointer; }
+
+        /* URL Drag fogantyú a böngészőben */
+        #url-drag-handle {
+            cursor: grab; padding: 4px 8px; background: #e1effa; border: 1px solid var(--accent);
+            border-radius: 3px; font-size: 13px; color: #005a9e; font-weight: bold; display: flex; align-items: center; gap: 4px;
+        }
+        #url-drag-handle:active { cursor: grabbing; }
+
+        /* Értesítés (Toast) */
+        #toast {
+            position: fixed; bottom: 50px; right: 15px; background: rgba(20, 20, 20, 0.9);
+            color: white; padding: 8px 14px; border-radius: 4px; font-size: 12px;
+            border-left: 3px solid var(--accent); z-index: 2000; display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toast"></div>
+
+    <!-- Asztal (ide lehet húzni appokat és webcímeket) -->
+    <div id="desktop" ondragover="allowDrop(event)" ondrop="dropToDesktop(event)">
+        <div class="desktop-icon" ondblclick="openApp('trash')" title="Rendszerikon">
+            <span>🗑️</span><div>Kuka</div>
+        </div>
+        <div class="desktop-icon" ondblclick="openApp('files')" title="Rendszerikon">
+            <span>📁</span><div>Fájlkezelő</div>
+        </div>
+    </div>
+
+    <!-- Start Menü (ide is vissza lehet húzni az ikonokat) -->
+    <div id="start-menu" ondragover="allowDrop(event)" ondrop="dropToStartMenu(event)">
+        <div class="start-header">
+            <b>Összes alkalmazás</b><br>
+            • Húzd ki az Asztalra vagy Tálcára<br>
+            • Visszahelyezés: húzd vissza ide vagy tartsd nyomva 0.7 mp-ig
+        </div>
+        <div id="app-list"></div>
+    </div>
+
+    <!-- Tálca (Taskbar) -->
+    <div id="taskbar">
+        <div id="start-btn" onclick="toggleStart()" ondragover="allowDrop(event)" ondrop="dropToStartMenu(event)" title="Start (Húzz ide ikont a visszahelyezéshez)">⊞</div>
+        <div id="taskbar-pinned" ondragover="allowDrop(event)" ondrop="dropToTaskbar(event)" title="Kitűzött appok"></div>
+        <div id="taskbar-running"></div>
+        <div id="clock"></div>
+    </div>
+
+    <script>
+        const APPS = [
+            { id: 'photos', name: 'Képnézegető', icon: '🖼️' },
+            { id: 'music', name: 'Zenelejátszó', icon: '🎵' },
+            { id: 'word', name: 'Szövegíró', icon: '📝' },
+            { id: 'ppt', name: 'Prezentáció', icon: '📽️' },
+            { id: 'excel', name: 'Táblázatkezelő', icon: '📊' },
+            { id: 'browser', name: 'Google Böngésző', icon: '🌐' },
+            { id: 'settings', name: 'Beállítások', icon: '⚙️' },
+            { id: 'files', name: 'Fájlkezelő', icon: '📁' },
+            { id: 'trash', name: 'Kuka', icon: '🗑️' },
+            { id: 'htmlview', name: 'HTML Megnéző', icon: '💻' }
+        ];
+
+        let folders = [{ id: 'root', name: 'Főkönyvtár', parent: null }];
+        let currentFolderId = 'root';
+        let virtualFiles = [];
+        let trashFiles = [];
+        let zIndex = 10;
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.display = 'block';
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => { t.style.display = 'none'; }, 2500);
+        }
+
+        // Start menü feltöltése
+        const appListEl = document.getElementById('app-list');
+        APPS.forEach(app => {
+            const div = document.createElement('div');
+            div.className = 'start-app-item';
+            div.draggable = true;
+            div.innerHTML = `<span>${app.icon}</span> ${app.name}`;
+            div.ondragstart = (e) => {
+                e.dataTransfer.setData('source', 'start');
+                e.dataTransfer.setData('appId', app.id);
+            };
+            div.onclick = () => { openApp(app.id); toggleStart(false); };
+            appListEl.appendChild(div);
+        });
+
+        function toggleStart(force) {
+            const sm = document.getElementById('start-menu');
+            if (force !== undefined) sm.style.display = force ? 'flex' : 'none';
+            else sm.style.display = sm.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        // Hosszú nyomás (Long Press) kezelése törléshez / visszahelyezéshez
+        function attachLongPress(el, onRemoveCallback) {
+            let pressTimer = null;
+            const startPress = (e) => {
+                if (e.button && e.button !== 0) return;
+                el.classList.add('holding');
+                pressTimer = setTimeout(() => {
+                    el.classList.remove('holding');
+                    onRemoveCallback();
+                }, 650);
+            };
+            const cancelPress = () => {
+                el.classList.remove('holding');
+                clearTimeout(pressTimer);
+            };
+            el.addEventListener('mousedown', startPress);
+            el.addEventListener('mouseup', cancelPress);
+            el.addEventListener('mouseleave', cancelPress);
+            el.addEventListener('dragstart', cancelPress);
+            el.addEventListener('touchstart', startPress, {passive: true});
+            el.addEventListener('touchend', cancelPress);
+        }
+
+        // Drag & Drop kezelés
+        function allowDrop(e) { e.preventDefault(); }
+
+        function createDesktopAppIcon(appId) {
+            const app = APPS.find(a => a.id === appId);
+            if (!app || document.getElementById(`desk-${appId}`)) return;
+
+            const icon = document.createElement('div');
+            icon.className = 'desktop-icon';
+            icon.id = `desk-${appId}`;
+            icon.draggable = true;
+            icon.title = 'Dupla klikk: megnyitás | Hosszú nyomás vagy húzás Startra: eltávolítás';
+            icon.innerHTML = `<span>${app.icon}</span><div>${app.name}</div>`;
+            icon.ondblclick = () => openApp(appId);
+
+            icon.ondragstart = (e) => {
+                e.dataTransfer.setData('source', 'desktop');
+                e.dataTransfer.setData('elementId', icon.id);
+                e.dataTransfer.setData('appId', appId);
+            };
+
+            attachLongPress(icon, () => {
+                icon.remove();
+                showToast(`"${app.name}" visszahelyezve a Start menübe.`);
+            });
+
+            document.getElementById('desktop').appendChild(icon);
+        }
+
+        function createDesktopWebShortcut(url, title) {
+            let cleanUrl = url.trim();
+            if (!cleanUrl) return;
+            if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
+                if (cleanUrl.includes('.') && !cleanUrl.includes(' ')) cleanUrl = 'https://' + cleanUrl;
+                else cleanUrl = 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(cleanUrl);
+            }
+
+            let label = title || cleanUrl.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+            if (label.length > 18) label = label.substring(0, 16) + '..';
+
+            const icon = document.createElement('div');
+            icon.className = 'desktop-icon';
+            icon.id = 'web-' + Date.now() + Math.floor(Math.random()*100);
+            icon.draggable = true;
+            icon.title = `${cleanUrl} (Hosszú nyomás: törlés az asztalról)`;
+            icon.innerHTML = `<span>🌐</span><div>${label}</div>`;
+            icon.ondblclick = () => openWebShortcut(cleanUrl);
+
+            icon.ondragstart = (e) => {
+                e.dataTransfer.setData('source', 'desktop-web');
+                e.dataTransfer.setData('elementId', icon.id);
+            };
+
+            attachLongPress(icon, () => {
+                icon.remove();
+                showToast(`"${label}" webparancsikon törölve az asztalról.`);
+            });
+
+            document.getElementById('desktop').appendChild(icon);
+            showToast(`"${label}" kirakva az Asztalra!`);
+        }
+
+        function createTaskbarPin(appId) {
+            const app = APPS.find(a => a.id === appId);
+            if (!app || document.getElementById(`pin-${appId}`)) return;
+
+            const pin = document.createElement('div');
+            pin.className = 'tb-item';
+            pin.id = `pin-${appId}`;
+            pin.draggable = true;
+            pin.title = `${app.name} (Hosszú nyomás vagy húzás Startra: levétel)`;
+            pin.innerHTML = `<span style="font-size:18px;">${app.icon}</span>`;
+            pin.onclick = () => openApp(appId);
+
+            pin.ondragstart = (e) => {
+                e.dataTransfer.setData('source', 'taskbar');
+                e.dataTransfer.setData('elementId', pin.id);
+                e.dataTransfer.setData('appId', appId);
+            };
+
+            attachLongPress(pin, () => {
+                pin.remove();
+                showToast(`"${app.name}" levéve a tálcáról.`);
+            });
+
+            document.getElementById('taskbar-pinned').appendChild(pin);
+        }
+
+        function dropToDesktop(e) {
+            e.preventDefault();
+            const source = e.dataTransfer.getData('source');
+            const appId = e.dataTransfer.getData('appId');
+            const webUrl = e.dataTransfer.getData('webUrl');
+
+            if (source === 'web-bar' && webUrl) {
+                createDesktopWebShortcut(webUrl);
+                return;
+            }
+
+            if (source === 'taskbar') {
+                const elId = e.dataTransfer.getData('elementId');
+                const el = document.getElementById(elId);
+                if (el) el.remove();
+            }
+
+            if (appId) {
+                createDesktopAppIcon(appId);
+            }
+        }
+
+        function dropToTaskbar(e) {
+            e.preventDefault();
+            const source = e.dataTransfer.getData('source');
+            const appId = e.dataTransfer.getData('appId');
+
+            if (source === 'desktop') {
+                const elId = e.dataTransfer.getData('elementId');
+                const el = document.getElementById(elId);
+                if (el) el.remove();
+            }
+
+            if (appId) {
+                createTaskbarPin(appId);
+            }
+        }
+
+        function dropToStartMenu(e) {
+            e.preventDefault();
+            const source = e.dataTransfer.getData('source');
+            const elId = e.dataTransfer.getData('elementId');
+            if ((source === 'desktop' || source === 'taskbar' || source === 'desktop-web') && elId) {
+                const el = document.getElementById(elId);
+                if (el) {
+                    el.remove();
+                    showToast('Ikon visszahelyezve / eltávolítva.');
+                }
+            }
+        }
+
+        function openWebShortcut(url) {
+            openApp('browser');
+            setTimeout(() => {
+                const input = document.getElementById('browser-url');
+                const frame = document.getElementById('browser-frame');
+                if (input && frame) {
+                    input.value = url;
+                    frame.src = url;
+                }
+            }, 50);
+        }
+
+        // Ablakkezelő rendszer
+        function openApp(appId, fileData = null) {
+            let win = document.getElementById(`win-${appId}`);
+            if (win) {
+                win.style.display = 'flex';
+                focusWindow(win);
+                if (fileData) loadFileIntoApp(appId, fileData);
+                return;
+            }
+
+            const app = APPS.find(a => a.id === appId);
+            win = document.createElement('div');
+            win.className = 'window';
+            win.id = `win-${appId}`;
+            win.style.left = (70 + Math.random() * 60) + 'px';
+            win.style.top = (35 + Math.random() * 50) + 'px';
+            win.onmousedown = () => focusWindow(win);
+
+            win.innerHTML = `
+                <div class="win-header" onmousedown="dragWindow(event, 'win-${appId}')">
+                    <div class="win-title"><span>${app.icon}</span> ${app.name}</div>
+                    <div class="win-controls">
+                        <button onclick="minimizeWindow('win-${appId}')">_</button>
+                        <button onclick="maximizeWindow('win-${appId}')">☐</button>
+                        <button class="close-btn" onclick="closeWindow('win-${appId}', '${appId}')">✕</button>
+                    </div>
+                </div>
+                <div class="win-body" id="body-${appId}"></div>
+            `;
+
+            document.getElementById('desktop').appendChild(win);
+            focusWindow(win);
+            addRunningTaskbar(app);
+            renderAppContent(appId);
+            if (fileData) loadFileIntoApp(appId, fileData);
+        }
+
+        function focusWindow(win) { zIndex++; win.style.zIndex = zIndex; }
+        function minimizeWindow(id) { document.getElementById(id).style.display = 'none'; }
+        function maximizeWindow(id) {
+            const w = document.getElementById(id);
+            if (w.dataset.max === '1') {
+                w.style.width = '700px'; w.style.height = '470px'; w.style.top = '45px'; w.style.left = '95px';
+                w.dataset.max = '0';
+            } else {
+                w.style.width = '100%'; w.style.height = 'calc(100vh - 40px)'; w.style.top = '0'; w.style.left = '0';
+                w.dataset.max = '1';
+            }
+        }
+        function closeWindow(id, appId) {
+            document.getElementById(id).remove();
+            const tb = document.getElementById(`run-${appId}`);
+            if (tb) tb.remove();
+        }
+
+        function addRunningTaskbar(app) {
+            const tb = document.createElement('div');
+            tb.className = 'tb-item active';
+            tb.id = `run-${app.id}`;
+            tb.innerHTML = `<span>${app.icon}</span> ${app.name}`;
+            tb.onclick = () => {
+                const w = document.getElementById(`win-${app.id}`);
+                if (w.style.display === 'none') { w.style.display = 'flex'; focusWindow(w); }
+                else focusWindow(w);
+            };
+            document.getElementById('taskbar-running').appendChild(tb);
+        }
+
+        function dragWindow(e, id) {
+            if (e.target.tagName === 'BUTTON') return;
+            const w = document.getElementById(id);
+            focusWindow(w);
+            let p3 = e.clientX, p4 = e.clientY;
+            document.onmouseup = () => { document.onmouseup = null; document.onmousemove = null; };
+            document.onmousemove = (ev) => {
+                ev.preventDefault();
+                w.style.top = (w.offsetTop - (p4 - ev.clientY)) + 'px';
+                w.style.left = (w.offsetLeft - (p3 - ev.clientX)) + 'px';
+                p3 = ev.clientX; p4 = ev.clientY;
+            };
+        }
+
+        // Mappák és Fájlrendszer kezelése
+        function createFolder() {
+            const name = prompt('Új mappa neve:', 'Új mappa');
+            if (!name || !name.trim()) return;
+            folders.push({ id: 'fld_' + Date.now(), name: name.trim(), parent: currentFolderId });
+            refreshFilesUI();
+        }
+
+        function addVirtualFile(name, type, url, rawText = null) {
+            virtualFiles.push({
+                id: Date.now() + Math.random(),
+                folderId: currentFolderId,
+                name, type, url, rawText
+            });
+            refreshFilesUI();
+        }
+
+        function downloadToPC(fileId) {
+            const f = virtualFiles.find(x => x.id === fileId);
+            if (!f) return;
+            const a = document.createElement('a');
+            a.href = f.url;
+            a.download = f.name;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        function moveToTrash(fileId) {
+            const idx = virtualFiles.findIndex(f => f.id === fileId);
+            if (idx > -1) {
+                trashFiles.push(virtualFiles[idx]);
+                virtualFiles.splice(idx, 1);
+                refreshFilesUI();
+            }
+        }
+
+        function restoreFromTrash(fileId) {
+            const idx = trashFiles.findIndex(f => f.id === fileId);
+            if (idx > -1) {
+                trashFiles[idx].folderId = 'root';
+                virtualFiles.push(trashFiles[idx]);
+                trashFiles.splice(idx, 1);
+                refreshFilesUI();
+            }
+        }
+
+        function deleteForever(fileId) {
+            trashFiles = trashFiles.filter(f => f.id !== fileId);
+            refreshFilesUI();
+        }
+
+        function refreshFilesUI() {
+            if (document.getElementById('body-files')) renderAppContent('files');
+            if (document.getElementById('body-trash')) renderAppContent('trash');
+        }
+
+        function openVirtualFile(fileId) {
+            const file = virtualFiles.find(f => f.id === fileId);
+            if (!file) return;
+            if (file.type.startsWith('image/')) openApp('photos', file);
+            else if (file.type.startsWith('audio/')) openApp('music', file);
+            else if (file.name.endsWith('.csv') || file.type === 'text/csv') openApp('excel', file);
+            else if (file.name.endsWith('.html') || file.name.endsWith('.htm')) openApp('htmlview', file);
+            else if (file.name.endsWith('.json')) openApp('ppt', file);
+            else openApp('word', file);
+        }
+
+        function loadFileIntoApp(appId, file) {
+            if (appId === 'photos') {
+                document.getElementById('photo-display').src = file.url;
+            } else if (appId === 'music') {
+                const audio = document.getElementById('audio-player');
+                audio.src = file.url; audio.play();
+            } else if (appId === 'htmlview') {
+                fetch(file.url).then(r => r.text()).then(txt => {
+                    document.getElementById('html-code-input').value = txt;
+                    renderHtmlPreview();
+                });
+            } else if (appId === 'ppt') {
+                fetch(file.url).then(r => r.json()).then(data => {
+                    pptSlides = data; currentSlide = 0; renderSlide();
+                });
+            } else if (appId === 'excel') {
+                if (file.rawText !== null) populateExcelFromCSV(file.rawText);
+                else fetch(file.url).then(r => r.text()).then(txt => populateExcelFromCSV(txt));
+            } else if (appId === 'word') {
+                fetch(file.url).then(r => r.text()).then(txt => {
+                    document.getElementById('word-area').innerHTML = txt;
+                });
+            }
+        }
+
+        let pptSlides = [{ title: 'Címsor', text: 'Kattints a szerkesztéshez', audio: '' }];
+        let currentSlide = 0;
+
+        // Alkalmazások felületei
+        function renderAppContent(appId) {
+            const body = document.getElementById(`body-${appId}`);
+
+            // 1. Képnézegető
+            if (appId === 'photos') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <input type="file" accept="image/*" onchange="uploadPhoto(event)">
+                    </div>
+                    <div style="flex:1; display:flex; justify-content:center; align-items:center; background:#111; overflow:hidden;">
+                        <img id="photo-display" style="max-width:100%; max-height:100%; object-fit:contain;" alt="Tölts fel egy képet!">
+                    </div>`;
+            }
+
+            // 2. Zenelejátszó
+            else if (appId === 'music') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <input type="file" accept="audio/*" onchange="uploadAudio(event)">
+                        <input type="text" id="music-url" placeholder="Vagy zene URL link..." style="flex:1;">
+                        <button class="btn" onclick="playMusicUrl()">Lejátszás</button>
+                    </div>
+                    <div style="flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:15px;">
+                        <div style="font-size:50px;">🎧</div>
+                        <audio id="audio-player" controls style="width:90%;"></audio>
+                    </div>`;
+            }
+
+            // 3. Szövegíró
+            else if (appId === 'word') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <button class="btn btn-sec" onclick="document.execCommand('bold')"><b>B</b></button>
+                        <button class="btn btn-sec" onclick="document.execCommand('italic')"><i>I</i></button>
+                        <button class="btn btn-sec" onclick="document.execCommand('underline')"><u>U</u></button>
+                        <button class="btn btn-sec" onclick="document.execCommand('justifyLeft')">Balra</button>
+                        <button class="btn btn-sec" onclick="document.execCommand('justifyCenter')">Középre</button>
+                        <input type="color" onchange="document.execCommand('foreColor', false, this.value)">
+                        <button class="btn" onclick="saveWordDoc()">💾 Mentés Fájlkezelőbe</button>
+                    </div>
+                    <div id="word-area" class="word-editor" contenteditable="true">Kezdj el írni ide...</div>`;
+            }
+
+            // 4. Prezentáció
+            else if (appId === 'ppt') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <button class="btn" onclick="addSlide()">+ Új dia</button>
+                        <button class="btn btn-sec" onclick="prevSlide()">◀</button>
+                        <span id="slide-counter" style="font-size:12px;">1 / 1</span>
+                        <button class="btn btn-sec" onclick="nextSlide()">▶</button>
+                        <label class="btn btn-sec" style="cursor:pointer;">🎵 Hang <input type="file" accept="audio/*" hidden onchange="attachSlideAudio(event)"></label>
+                        <button class="btn" onclick="savePpt()">💾 Mentés</button>
+                        <label class="btn btn-sec" style="cursor:pointer;">📂 Betöltés <input type="file" accept=".json" hidden onchange="loadPpt(event)"></label>
+                        <button class="btn" style="background:green;" onclick="startPresentation()">▶ Vetítés</button>
+                    </div>
+                    <div id="ppt-canvas" style="flex:1; background:#2b579a; color:white; padding:30px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; border-radius:4px;">
+                        <h1 id="ppt-title" contenteditable="true" oninput="updateSlideData()" style="outline:none; margin-bottom:15px;">Címsor</h1>
+                        <p id="ppt-text" contenteditable="true" oninput="updateSlideData()" style="outline:none; font-size:18px;">Kattints a szerkesztéshez</p>
+                        <audio id="ppt-audio-player" controls style="margin-top:20px; display:none;"></audio>
+                    </div>`;
+                renderSlide();
+            }
+
+            // 5. Excel (Táblázatkezelő feltöltéssel, mentéssel, képletekkel)
+            else if (appId === 'excel') {
+                let html = `
+                    <div class="toolbar">
+                        <label class="btn btn-sec" style="cursor:pointer;">📂 Táblázat feltöltése (.csv) <input type="file" accept=".csv,.txt" hidden onchange="uploadExcelFile(event)"></label>
+                        <button class="btn" onclick="saveExcelToFiles()">💾 Mentés Fájlkezelőbe</button>
+                        <button class="btn btn-sec" onclick="clearExcel()">Ürítés</button>
+                        <span style="font-size:11px; color:#666;">Képlet pl.: <b>=A1+B1</b></span>
+                    </div>
+                    <div style="overflow:auto; flex:1;">
+                    <table class="excel-table" id="excel-grid"><tr><th></th>`;
+                const cols = ['A','B','C','D','E','F','G','H'];
+                cols.forEach(c => html += `<th>${c}</th>`);
+                html += `</tr>`;
+                for (let r = 1; r <= 15; r++) {
+                    html += `<tr><th>${r}</th>`;
+                    cols.forEach(c => html += `<td contenteditable="true" id="cell-${c}${r}" onblur="evalExcel()"></td>`);
+                    html += `</tr>`;
+                }
+                html += `</table></div>`;
+                body.innerHTML = html;
+            }
+
+            // 6. Böngésző (EduOS Google + Húzható webcím az Asztalra)
+            else if (appId === 'browser') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <button class="btn btn-sec" onclick="loadGoogleHome()" title="Google Kezdőlap">🔍 Google</button>
+                        <div id="url-drag-handle" draggable="true" ondragstart="dragWebUrl(event)" title="Fogd meg és húzd ki az Asztalra ikonként!">
+                            🌐 Húzd az Asztalra
+                        </div>
+                        <input type="text" id="browser-url" value="https://www.google.com/webhp?igu=1" placeholder="Keresés a Google-ben vagy webcím..." style="flex:1;" onkeydown="if(event.key==='Enter') navigateBrowser()">
+                        <button class="btn" onclick="navigateBrowser()">Ugrás</button>
+                        <button class="btn" style="background:#28a745;" onclick="pinCurrentUrlToDesktop()" title="Azonnali kirakás az Asztalra">+ Asztalra</button>
+                    </div>
+                    <iframe id="browser-frame" src="https://www.google.com/webhp?igu=1" style="flex:1; border:1px solid #ccc; width:100%; background:white;"></iframe>`;
+            }
+
+            // 7. Beállítások
+            else if (appId === 'settings') {
+                body.innerHTML = `
+                    <h3 style="margin-bottom:10px;">Személyre szabás</h3>
+                    <p style="font-size:13px; margin-bottom:5px;">Háttérkép URL megadása vagy feltöltése:</p>
+                    <div class="toolbar">
+                        <input type="text" id="bg-url-input" placeholder="Kép URL..." style="flex:1;">
+                        <button class="btn" onclick="document.body.style.backgroundImage='url('+document.getElementById('bg-url-input').value+')'">Alkalmaz</button>
+                        <label class="btn btn-sec" style="cursor:pointer;">Fájl <input type="file" accept="image/*" hidden onchange="uploadBg(event)"></label>
+                    </div>
+                    <p style="font-size:13px; margin:10px 0 5px;">Téma és kijelölő szín:</p>
+                    <div class="toolbar">
+                        <button class="btn" onclick="document.body.classList.remove('dark-mode')">Világos mód</button>
+                        <button class="btn btn-sec" onclick="document.body.classList.add('dark-mode')">Sötét mód</button>
+                        <input type="color" value="#0078d7" onchange="document.documentElement.style.setProperty('--accent', this.value)">
+                    </div>`;
+            }
+
+            // 8. Fájlkezelő (Mappákkal és PC letöltéssel)
+            else if (appId === 'files') {
+                const currFolder = folders.find(f => f.id === currentFolderId) || folders[0];
+                const subFolders = folders.filter(f => f.parent === currentFolderId);
+                const currFiles = virtualFiles.filter(f => f.folderId === currentFolderId);
+
+                let foldersHtml = subFolders.map(fld => `
+                    <div class="file-item" ondblclick="currentFolderId='${fld.id}'; refreshFilesUI();">
+                        <div class="icon">📁</div>
+                        <div><b>${fld.name}</b></div>
+                    </div>`).join('');
+
+                let filesHtml = currFiles.map(f => `
+                    <div class="file-item" ondblclick="openVirtualFile(${f.id})">
+                        <button class="del-badge" title="Kukába helyezés" onclick="event.stopPropagation(); moveToTrash(${f.id})">✕</button>
+                        <div class="icon">📄</div>
+                        <div>${f.name}</div>
+                        <button class="pc-dl-btn" onclick="event.stopPropagation(); downloadToPC(${f.id})">⬇ PC-re</button>
+                    </div>`).join('');
+
+                body.innerHTML = `
+                    <div class="toolbar">
+                        ${currFolder.parent ? `<button class="btn btn-sec" onclick="currentFolderId='${currFolder.parent}'; refreshFilesUI();">⬆ Vissza</button>` : ''}
+                        <span style="font-size:13px; font-weight:bold; padding:0 6px;">📂 ${currFolder.name}</span>
+                        <button class="btn btn-sec" onclick="createFolder()">📁+ Új mappa</button>
+                        <label class="btn" style="cursor:pointer;">+ Fájl feltöltése <input type="file" multiple hidden onchange="uploadToFileManager(event)"></label>
+                    </div>
+                    <div class="file-grid">
+                        ${foldersHtml}
+                        ${filesHtml}
+                        ${(!foldersHtml && !filesHtml) ? '<p style="font-size:13px; color:#777; grid-column: 1/-1;">Ez a mappa üres. Hozz létre mappát vagy tölts fel fájlt!</p>' : ''}
+                    </div>`;
+            }
+
+            // 9. Kuka
+            else if (appId === 'trash') {
+                let itemsHtml = trashFiles.map(f => `
+                    <div class="file-item">
+                        <div class="icon">🗑️</div>
+                        <div style="margin-bottom:4px;">${f.name}</div>
+                        <button class="btn" style="font-size:10px; padding:2px 5px; margin-bottom:2px;" onclick="restoreFromTrash(${f.id})">Visszaállít</button>
+                        <button class="btn" style="font-size:10px; padding:2px 5px; background:red;" onclick="deleteForever(${f.id})">Végleg töröl</button>
+                    </div>`).join('');
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <button class="btn" style="background:red;" onclick="trashFiles=[]; refreshFilesUI();">Kuka ürítése</button>
+                    </div>
+                    <div class="file-grid">${itemsHtml || '<p style="font-size:13px; color:#777; grid-column: 1/-1;">A kuka üres.</p>'}</div>`;
+            }
+
+            // 10. HTML Megnéző
+            else if (appId === 'htmlview') {
+                body.innerHTML = `
+                    <div class="toolbar">
+                        <label class="btn btn-sec" style="cursor:pointer;">📂 HTML fájl betöltése <input type="file" accept=".html,.htm" hidden onchange="loadHtmlFile(event)"></label>
+                        <button class="btn" onclick="renderHtmlPreview()">▶ Eredmény megjelenítése</button>
+                        <button class="btn btn-sec" onclick="saveHtmlToFiles()">💾 Mentés Fájlkezelőbe</button>
+                    </div>
+                    <div style="display:flex; flex:1; gap:10px; height:100%;">
+                        <textarea id="html-code-input" placeholder="Írd be vagy illeszd ide a HTML kódot..." style="width:45%; height:100%; padding:8px; font-family:monospace; border:1px solid #ccc; resize:none;"><h1>Szia!</h1><p>Ez az élő HTML eredmény.</p></textarea>
+                        <iframe id="html-preview-frame" style="flex:1; height:100%; border:1px solid #ccc; background:white;"></iframe>
+                    </div>`;
+                renderHtmlPreview();
+            }
+        }
+
+        // Böngésző URL húzása és kirakása az Asztalra
+        function dragWebUrl(e) {
+            const urlVal = document.getElementById('browser-url').value;
+            e.dataTransfer.setData('source', 'web-bar');
+            e.dataTransfer.setData('webUrl', urlVal);
+        }
+
+        function pinCurrentUrlToDesktop() {
+            const urlVal = document.getElementById('browser-url').value;
+            createDesktopWebShortcut(urlVal);
+        }
+
+        // Segédfüggvények
+        function uploadPhoto(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            document.getElementById('photo-display').src = url;
+            addVirtualFile(file.name, file.type, url);
+        }
+
+        function uploadAudio(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            const audio = document.getElementById('audio-player');
+            audio.src = url; audio.play();
+            addVirtualFile(file.name, file.type, url);
+        }
+
+        function playMusicUrl() {
+            const audio = document.getElementById('audio-player');
+            audio.src = document.getElementById('music-url').value;
+            audio.play();
+        }
+
+        function saveWordDoc() {
+            const content = document.getElementById('word-area').innerHTML;
+            const fname = prompt('Fájlnév:', 'Dokumentum.html');
+            if (!fname) return;
+            const blob = new Blob([content], { type: 'text/html' });
+            addVirtualFile(fname.endsWith('.html') ? fname : fname + '.html', 'text/html', URL.createObjectURL(blob));
+            showToast('Elmentve a Fájlkezelőbe!');
+        }
+
+        function renderSlide() {
+            const s = pptSlides[currentSlide];
+            document.getElementById('ppt-title').innerText = s.title;
+            document.getElementById('ppt-text').innerText = s.text;
+            document.getElementById('slide-counter').innerText = `${currentSlide + 1} / ${pptSlides.length}`;
+            const audio = document.getElementById('ppt-audio-player');
+            if (s.audio) { audio.src = s.audio; audio.style.display = 'block'; audio.play(); }
+            else { audio.pause(); audio.style.display = 'none'; }
+        }
+        function updateSlideData() {
+            pptSlides[currentSlide].title = document.getElementById('ppt-title').innerText;
+            pptSlides[currentSlide].text = document.getElementById('ppt-text').innerText;
+        }
+        function addSlide() { pptSlides.push({ title: 'Új dia', text: 'Tartalom...', audio: '' }); currentSlide = pptSlides.length - 1; renderSlide(); }
+        function prevSlide() { if (currentSlide > 0) { currentSlide--; renderSlide(); } }
+        function nextSlide() { if (currentSlide < pptSlides.length - 1) { currentSlide++; renderSlide(); } }
+        function attachSlideAudio(e) {
+            const file = e.target.files[0];
+            if (file) { pptSlides[currentSlide].audio = URL.createObjectURL(file); renderSlide(); }
+        }
+        function savePpt() {
+            const fname = prompt('Prezentáció neve:', 'Prezentacio.json');
+            if (!fname) return;
+            const blob = new Blob([JSON.stringify(pptSlides)], { type: 'application/json' });
+            addVirtualFile(fname.endsWith('.json') ? fname : fname + '.json', 'application/json', URL.createObjectURL(blob));
+            showToast('Prezentáció elmentve a Fájlkezelőbe!');
+        }
+        function loadPpt(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => { pptSlides = JSON.parse(ev.target.result); currentSlide = 0; renderSlide(); };
+            reader.readAsText(file);
+        }
+        function startPresentation() {
+            currentSlide = 0; renderSlide();
+            document.getElementById('ppt-canvas').requestFullscreen();
+        }
+
+        // Excel feltöltés, megjelenítés és mentés
+        function uploadExcelFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const text = ev.target.result;
+                populateExcelFromCSV(text);
+                const blob = new Blob([text], { type: 'text/csv' });
+                addVirtualFile(file.name, 'text/csv', URL.createObjectURL(blob), text);
+            };
+            reader.readAsText(file);
+        }
+
+        function populateExcelFromCSV(csvText) {
+            clearExcel();
+            const cols = ['A','B','C','D','E','F','G','H'];
+            const sep = csvText.includes(';') ? ';' : ',';
+            const rows = csvText.split(/\r?\n/);
+            rows.forEach((row, rIdx) => {
+                if (rIdx >= 15 || !row.trim()) return;
+                const vals = row.split(sep);
+                vals.forEach((val, cIdx) => {
+                    if (cIdx >= cols.length) return;
+                    const cell = document.getElementById(`cell-${cols[cIdx]}${rIdx + 1}`);
+                    if (cell) cell.innerText = val.trim();
+                });
+            });
+            evalExcel();
+        }
+
+        function clearExcel() {
+            document.querySelectorAll('#excel-grid td').forEach(td => {
+                td.innerText = '';
+                delete td.dataset.formula;
+            });
+        }
+
+        function saveExcelToFiles() {
+            const fname = prompt('Táblázat neve:', 'Tablazat.csv');
+            if (!fname) return;
+            const cols = ['A','B','C','D','E','F','G','H'];
+            let csvLines = [];
+            for (let r = 1; r <= 15; r++) {
+                let rowVals = cols.map(c => {
+                    const cell = document.getElementById(`cell-${c}${r}`);
+                    return cell ? cell.innerText.trim() : '';
+                });
+                if (rowVals.some(v => v !== '')) csvLines.push(rowVals.join(';'));
+            }
+            const csvContent = csvLines.join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            addVirtualFile(fname.endsWith('.csv') ? fname : fname + '.csv', 'text/csv', URL.createObjectURL(blob), csvContent);
+            showToast('Táblázat elmentve a Fájlkezelőbe!');
+        }
+
+        function evalExcel() {
+            const cells = document.querySelectorAll('.excel-table td');
+            cells.forEach(cell => {
+                let val = cell.innerText.trim();
+                if (val.startsWith('=')) cell.dataset.formula = val;
+                if (cell.dataset.formula) {
+                    try {
+                        let expr = cell.dataset.formula.substring(1).replace(/[A-H][1-9][0-5]?/g, match => {
+                            const ref = document.getElementById('cell-' + match);
+                            return ref ? (parseFloat(ref.innerText) || 0) : 0;
+                        });
+                        cell.innerText = eval(expr);
+                    } catch { cell.innerText = '#HIBA'; }
+                }
+            });
+        }
+
+        // EduOS stílusú beágyazott Google böngésző
+        function loadGoogleHome() {
+            const url = 'https://www.google.com/webhp?igu=1';
+            document.getElementById('browser-url').value = url;
+            document.getElementById('browser-frame').src = url;
+        }
+
+        function navigateBrowser() {
+            let q = document.getElementById('browser-url').value.trim();
+            const frame = document.getElementById('browser-frame');
+            if (!q) { loadGoogleHome(); return; }
+            if (!q.startsWith('http://') && !q.startsWith('https://')) {
+                if (q.includes('.') && !q.includes(' ')) q = 'https://' + q;
+                else q = 'https://www.google.com/search?igu=1&q=' + encodeURIComponent(q);
+            }
+            document.getElementById('browser-url').value = q;
+            frame.src = q;
+        }
+
+        function uploadBg(e) {
+            const file = e.target.files[0];
+            if (file) document.body.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+        }
+
+        function uploadToFileManager(e) {
+            Array.from(e.target.files).forEach(file => {
+                addVirtualFile(file.name, file.type, URL.createObjectURL(file));
+            });
+        }
+
+        function loadHtmlFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            addVirtualFile(file.name, 'text/html', URL.createObjectURL(file));
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                document.getElementById('html-code-input').value = ev.target.result;
+                renderHtmlPreview();
+            };
+            reader.readAsText(file);
+        }
+        function renderHtmlPreview() {
+            const code = document.getElementById('html-code-input').value;
+            document.getElementById('html-preview-frame').srcdoc = code;
+        }
+        function saveHtmlToFiles() {
+            const fname = prompt('HTML fájl neve:', 'oldal.html');
+            if (!fname) return;
+            const code = document.getElementById('html-code-input').value;
+            const blob = new Blob([code], { type: 'text/html' });
+            addVirtualFile(fname.endsWith('.html') ? fname : fname + '.html', 'text/html', URL.createObjectURL(blob));
+            showToast('HTML fájl elmentve a Fájlkezelőbe!');
+        }
+
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').innerHTML = `${now.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'})}<br>${now.toLocaleDateString('hu-HU')}`;
+        }, 1000);
+    </script>
+</body>
+</html>

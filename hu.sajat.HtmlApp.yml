@@ -1,0 +1,21 @@
+app-id: hu.sajat.HtmlApp
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+command: run-app
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+modules:
+  - name: sajat-html-app
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/htmlapp /app/bin
+      - cp -r * /app/share/htmlapp/
+      - printf '#!/bin/sh\npython3 /app/share/htmlapp/app.py\n' > /app/bin/run-app
+      - chmod +x /app/bin/run-app
+    sources:
+      - type: dir
+        path: .
